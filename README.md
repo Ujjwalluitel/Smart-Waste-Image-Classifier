@@ -32,15 +32,12 @@ pip install -r requirements.txt
 streamlit run app.py
 
  ## 📁 Project Structure
-(empty line)
-three backticks ```
-Line 37: waste_classifier/
+waste_classifier/
 ├── app.py
 ├── model_custom_best.h5
 ├── model_mobilenet.h5
 ├── requirements.txt
 └── README.md
-three backticks ```
 
 ## 🧠 What I Learned
 - How CNN layers work (Conv2D, MaxPooling, Dropout)
@@ -63,5 +60,6 @@ three backticks ```
 
 ## 🎥 Demo Video
 👉 [Watch the demo](https://www.veed.io/view/c514bfa6-c3e4-42d5-a005-fb8cbd6cedfe?source=editor&panel=share)
+
 
 
