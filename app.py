@@ -8,12 +8,16 @@ st.set_page_config(page_title="Smart Waste Classifier", page_icon="♻️")
 # Download model function
 def download_model(url, output_path):
     st.write(f"⏳ Downloading {output_path}...")
-    response = requests.get(url, stream=True)
+    # Add header to force LFS download from Hugging Face
+    headers = {"Accept": "application/octet-stream"}
+    response = requests.get(url, stream=True, headers=headers)
     with open(output_path, 'wb') as f:
         for chunk in response.iter_content(chunk_size=32768):
             if chunk:
                 f.write(chunk)
-    st.write(f"✅ {output_path} ready!")
+    # Check file size — if too small it means wrong file downloaded
+    size = os.path.getsize(output_path)
+    st.write(f"✅ {output_path} ready! Size: {size / 1024 / 1024:.1f} MB")
 
 # Hugging Face
 HF_USER = "Yogesh123455"
@@ -38,12 +42,43 @@ st.write("Upload a waste image and compare both models!")
 class_names = ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
 emojis      = ['📦', '🍾', '🥫', '📄', '🧴', '🗑️']
 
-# Load both models — compile=False fixes the version mismatch error
+# Load both models
 @st.cache_resource
 def load_models():
-    import tf_keras
-    custom    = tf_keras.models.load_model('model_custom_best.h5',  compile=False)
-    mobilenet = tf_keras.models.load_model('model_mobilenet.h5', compile=False)
+    import h5py
+
+    def fix_batch_shape(filepath):
+        # Check file is valid h5 first
+        size = os.path.getsize(filepath)
+        if size < 1000000:  # less than 1MB means wrong file
+            st.error(f"{filepath} is too small ({size} bytes) — download failed!")
+            return False
+        
+        try:
+            with h5py.File(filepath, 'r+') as f:
+                model_config = f.attrs.get('model_config')
+                if model_config is None:
+                    return True
+                if isinstance(model_config, bytes):
+                    model_config = model_config.decode('utf-8')
+                model_config = model_config.replace(
+                    '"batch_shape"', '"batch_input_shape"'
+                )
+                f.attrs['model_config'] = model_config.encode('utf-8')
+            return True
+        except Exception as e:
+            st.error(f"Could not fix {filepath}: {e}")
+            return False
+
+    # Fix both files
+    ok1 = fix_batch_shape('model_custom_best.h5')
+    ok2 = fix_batch_shape('model_mobilenet.h5')
+
+    if not ok1 or not ok2:
+        st.stop()
+
+    custom    = tf.keras.models.load_model('model_custom_best.h5', compile=False)
+    mobilenet = tf.keras.models.load_model('model_mobilenet.h5',   compile=False)
     return custom, mobilenet
 
 if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
@@ -107,4 +142,3 @@ if uploaded_file is not None:
         st.info(f"MobileNetV2 is more confident ({conf_mobile:.1f}% vs {conf_custom:.1f}%)")
     else:
         st.info(f"Custom CNN is more confident this time ({conf_custom:.1f}% vs {conf_mobile:.1f}%)")
-
