@@ -1,3 +1,24 @@
+import os
+import gdown
+
+# Download Custom CNN model if not present
+if not os.path.exists('model_custom_best.h5'):
+    print("Downloading Custom model...")
+    gdown.download(
+        id='1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK',
+        output='model_custom_best.h5',
+        quiet=False
+    )
+
+# Download MobileNet model if not present
+if not os.path.exists('model_mobilenet.h5'):
+    print("Downloading MobileNet model...")
+    gdown.download(
+        id='13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC',
+        output='model_mobilenet.h5',
+        quiet=False
+    )
+
 import streamlit as st
 import tensorflow as tf
 import numpy as np
@@ -5,7 +26,6 @@ from PIL import Image
 
 # Page setup
 st.set_page_config(page_title="Smart Waste Classifier", page_icon="♻️")
-
 st.title("♻️ Smart Waste Image Classifier")
 st.write("Upload a waste image and compare both models!")
 
@@ -16,7 +36,7 @@ emojis      = ['📦',        '🍾',    '🥫',    '📄',    '🧴',      '�
 # Load both models
 @st.cache_resource
 def load_models():
-    custom   = tf.keras.models.load_model('model_custom.h5')
+    custom    = tf.keras.models.load_model('model_custom_best.h5')
     mobilenet = tf.keras.models.load_model('model_mobilenet.h5')
     return custom, mobilenet
 
@@ -43,14 +63,14 @@ if uploaded_file is not None:
     # Show both results side by side
     col1, col2 = st.columns(2)
 
-    # --- Custom CNN result ---
+    # Custom CNN result
     with col1:
         st.subheader("🧠 Custom CNN")
-        pred_custom    = custom_model.predict(img_array)
-        top_custom     = np.argmax(pred_custom)
-        label_custom   = class_names[top_custom]
-        emoji_custom   = emojis[top_custom]
-        conf_custom    = pred_custom[0][top_custom] * 100
+        pred_custom  = custom_model.predict(img_array)
+        top_custom   = np.argmax(pred_custom)
+        label_custom = class_names[top_custom]
+        emoji_custom = emojis[top_custom]
+        conf_custom  = pred_custom[0][top_custom] * 100
 
         st.success(f"{emoji_custom} **{label_custom.upper()}**")
         st.metric("Confidence", f"{conf_custom:.1f}%")
@@ -60,14 +80,14 @@ if uploaded_file is not None:
             st.write(f"{emojis[i]} {class_names[i]}")
             st.progress(float(pred_custom[0][i]))
 
-    # --- MobileNet result ---
+    # MobileNet result
     with col2:
         st.subheader("🚀 MobileNetV2")
-        pred_mobile    = mobilenet_model.predict(img_array)
-        top_mobile     = np.argmax(pred_mobile)
-        label_mobile   = class_names[top_mobile]
-        emoji_mobile   = emojis[top_mobile]
-        conf_mobile    = pred_mobile[0][top_mobile] * 100
+        pred_mobile  = mobilenet_model.predict(img_array)
+        top_mobile   = np.argmax(pred_mobile)
+        label_mobile = class_names[top_mobile]
+        emoji_mobile = emojis[top_mobile]
+        conf_mobile  = pred_mobile[0][top_mobile] * 100
 
         st.success(f"{emoji_mobile} **{label_mobile.upper()}**")
         st.metric("Confidence", f"{conf_mobile:.1f}%")
@@ -77,7 +97,7 @@ if uploaded_file is not None:
             st.write(f"{emojis[i]} {class_names[i]}")
             st.progress(float(pred_mobile[0][i]))
 
-    # --- Winner ---
+    # Winner
     st.write("---")
     st.subheader("🏆 Verdict:")
     if conf_mobile > conf_custom:
