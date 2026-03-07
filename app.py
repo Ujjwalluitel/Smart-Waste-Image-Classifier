@@ -1,32 +1,47 @@
 import os
-import gdown
+import requests
 import streamlit as st
 
-# Download models before anything else
-def download_models():
-    # Custom model
-    if not os.path.exists('model_custom_best.h5'):
-        st.write("Downloading Custom CNN model... please wait")
-        gdown.download(
-            'https://drive.google.com/file/d/1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK/view?usp=sharing',
-            'model_custom_best.h5',
-            quiet=False,
-            fuzzy=True
-        )
-        st.write("Custom model downloaded!")
+# Download model from Google Drive
+def download_from_drive(file_id, output_path):
+    url = f"https://drive.google.com/uc?export=download&id={file_id}"
+    session = requests.Session()
+    
+    response = session.get(url, stream=True)
+    
+    # Handle large file confirmation
+    token = None
+    for key, value in response.cookies.items():
+        if key.startswith('download_warning'):
+            token = value
+            break
 
-    # MobileNet model
-    if not os.path.exists('model_mobilenet.h5'):
-        st.write("Downloading MobileNet model... please wait")
-        gdown.download(
-            'https://drive.google.com/file/d/13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC/view?usp=sharing',
-            'model_mobilenet.h5',
-            quiet=False,
-            fuzzy=True
-        )
-        st.write("MobileNet model downloaded!")
+    if token:
+        url = f"https://drive.google.com/uc?export=download&confirm={token}&id={file_id}"
+        response = session.get(url, stream=True)
 
-download_models()
+    # Save file
+    with open(output_path, 'wb') as f:
+        for chunk in response.iter_content(chunk_size=32768):
+            if chunk:
+                f.write(chunk)
+
+# Download both models
+if not os.path.exists('model_custom_best.h5'):
+    st.write("⏳ Downloading Custom CNN model... please wait")
+    download_from_drive(
+        '1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK',
+        'model_custom_best.h5'
+    )
+    st.write("✅ Custom model downloaded!")
+
+if not os.path.exists('model_mobilenet.h5'):
+    st.write("⏳ Downloading MobileNet model... please wait")
+    download_from_drive(
+        '13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC',
+        'model_mobilenet.h5'
+    )
+    st.write("✅ MobileNet model downloaded!")
 
 import tensorflow as tf
 import numpy as np
@@ -110,3 +125,4 @@ if uploaded_file is not None:
         st.info(f"MobileNetV2 is more confident ({conf_mobile:.1f}% vs {conf_custom:.1f}%)")
     else:
         st.info(f"Custom CNN is more confident this time ({conf_custom:.1f}% vs {conf_mobile:.1f}%)")
+
