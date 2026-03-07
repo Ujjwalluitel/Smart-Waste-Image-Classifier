@@ -1,25 +1,33 @@
 import os
 import gdown
-
-# Download Custom CNN model if not present
-if not os.path.exists('model_custom_best.h5'):
-    print("Downloading Custom model...")
-    gdown.download(
-        id='1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK',
-        output='model_custom_best.h5',
-        quiet=False
-    )
-
-# Download MobileNet model if not present
-if not os.path.exists('model_mobilenet.h5'):
-    print("Downloading MobileNet model...")
-    gdown.download(
-        id='13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC',
-        output='model_mobilenet.h5',
-        quiet=False
-    )
-
 import streamlit as st
+
+# Download models before anything else
+def download_models():
+    # Custom model
+    if not os.path.exists('model_custom_best.h5'):
+        st.write("Downloading Custom CNN model... please wait")
+        gdown.download(
+            'https://drive.google.com/file/d/1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK/view?usp=sharing',
+            'model_custom_best.h5',
+            quiet=False,
+            fuzzy=True
+        )
+        st.write("Custom model downloaded!")
+
+    # MobileNet model
+    if not os.path.exists('model_mobilenet.h5'):
+        st.write("Downloading MobileNet model... please wait")
+        gdown.download(
+            'https://drive.google.com/file/d/13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC/view?usp=sharing',
+            'model_mobilenet.h5',
+            quiet=False,
+            fuzzy=True
+        )
+        st.write("MobileNet model downloaded!")
+
+download_models()
+
 import tensorflow as tf
 import numpy as np
 from PIL import Image
@@ -31,7 +39,7 @@ st.write("Upload a waste image and compare both models!")
 
 # Class names
 class_names = ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
-emojis      = ['📦',        '🍾',    '🥫',    '📄',    '🧴',      '🗑️']
+emojis      = ['📦', '🍾', '🥫', '📄', '🧴', '🗑️']
 
 # Load both models
 @st.cache_resource
@@ -40,8 +48,13 @@ def load_models():
     mobilenet = tf.keras.models.load_model('model_mobilenet.h5')
     return custom, mobilenet
 
-custom_model, mobilenet_model = load_models()
-st.success("Both models loaded!")
+# Check files exist before loading
+if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
+    custom_model, mobilenet_model = load_models()
+    st.success("Both models loaded!")
+else:
+    st.error("Models not downloaded yet! Please refresh the page.")
+    st.stop()
 
 # Upload image
 st.write("---")
@@ -49,21 +62,16 @@ uploaded_file = st.file_uploader("Upload a waste image", type=["jpg", "jpeg", "p
 
 if uploaded_file is not None:
 
-    # Show image
     img = Image.open(uploaded_file).convert('RGB')
     st.image(img, caption="Uploaded Image", width=300)
 
-    # Prepare image
     img_resized = img.resize((224, 224))
     img_array   = np.array(img_resized) / 255.0
     img_array   = np.expand_dims(img_array, axis=0)
 
     st.write("---")
-
-    # Show both results side by side
     col1, col2 = st.columns(2)
 
-    # Custom CNN result
     with col1:
         st.subheader("🧠 Custom CNN")
         pred_custom  = custom_model.predict(img_array)
@@ -80,7 +88,6 @@ if uploaded_file is not None:
             st.write(f"{emojis[i]} {class_names[i]}")
             st.progress(float(pred_custom[0][i]))
 
-    # MobileNet result
     with col2:
         st.subheader("🚀 MobileNetV2")
         pred_mobile  = mobilenet_model.predict(img_array)
@@ -97,10 +104,9 @@ if uploaded_file is not None:
             st.write(f"{emojis[i]} {class_names[i]}")
             st.progress(float(pred_mobile[0][i]))
 
-    # Winner
     st.write("---")
     st.subheader("🏆 Verdict:")
     if conf_mobile > conf_custom:
-        st.info(f"MobileNetV2 is more confident ({conf_mobile:.1f}% vs {conf_custom:.1f}%) — because it was pretrained on millions of images!")
+        st.info(f"MobileNetV2 is more confident ({conf_mobile:.1f}% vs {conf_custom:.1f}%)")
     else:
         st.info(f"Custom CNN is more confident this time ({conf_custom:.1f}% vs {conf_mobile:.1f}%)")
