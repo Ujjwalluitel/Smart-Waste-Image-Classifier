@@ -2,53 +2,35 @@ import os
 import requests
 import streamlit as st
 
-# Download model from Google Drive
-def download_from_drive(file_id, output_path):
-    url = f"https://drive.google.com/uc?export=download&id={file_id}"
-    session = requests.Session()
-    
-    response = session.get(url, stream=True)
-    
-    # Handle large file confirmation
-    token = None
-    for key, value in response.cookies.items():
-        if key.startswith('download_warning'):
-            token = value
-            break
+# MUST be first streamlit command
+st.set_page_config(page_title="Smart Waste Classifier", page_icon="♻️")
 
-    if token:
-        url = f"https://drive.google.com/uc?export=download&confirm={token}&id={file_id}"
-        response = session.get(url, stream=True)
-
-    # Save file
+# Download model function
+def download_model(url, output_path):
+    st.write(f"⏳ Downloading {output_path}...")
+    response = requests.get(url, stream=True)
     with open(output_path, 'wb') as f:
         for chunk in response.iter_content(chunk_size=32768):
             if chunk:
                 f.write(chunk)
+    st.write(f"✅ {output_path} ready!")
 
-# Download both models
+# Your Hugging Face username here
+HF_USER = "Yogesh123455"
+BASE_URL = f"https://huggingface.co/{HF_USER}/waste-classifier-models/resolve/main"
+
+# Download if not present
 if not os.path.exists('model_custom_best.h5'):
-    st.write("⏳ Downloading Custom CNN model... please wait")
-    download_from_drive(
-        '1k-JzACRhMeNOnLHwNWpceWS2ssL18UaK',
-        'model_custom_best.h5'
-    )
-    st.write("✅ Custom model downloaded!")
+    download_model(f"{BASE_URL}/model_custom_best.h5", 'model_custom_best.h5')
 
 if not os.path.exists('model_mobilenet.h5'):
-    st.write("⏳ Downloading MobileNet model... please wait")
-    download_from_drive(
-        '13Fu6Q-3bIbsH4WPpZwVkucGi8VN7QwdC',
-        'model_mobilenet.h5'
-    )
-    st.write("✅ MobileNet model downloaded!")
+    download_model(f"{BASE_URL}/model_mobilenet.h5", 'model_mobilenet.h5')
 
 import tensorflow as tf
 import numpy as np
 from PIL import Image
 
-# Page setup
-st.set_page_config(page_title="Smart Waste Classifier", page_icon="♻️")
+# Title
 st.title("♻️ Smart Waste Image Classifier")
 st.write("Upload a waste image and compare both models!")
 
@@ -63,12 +45,11 @@ def load_models():
     mobilenet = tf.keras.models.load_model('model_mobilenet.h5')
     return custom, mobilenet
 
-# Check files exist before loading
 if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
     custom_model, mobilenet_model = load_models()
     st.success("Both models loaded!")
 else:
-    st.error("Models not downloaded yet! Please refresh the page.")
+    st.error("Models not found! Please refresh.")
     st.stop()
 
 # Upload image
