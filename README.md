@@ -64,6 +64,8 @@ waste_classifier/
 ## 🎥 Demo Video
 👉 [Watch the demo](https://www.veed.io/view/c514bfa6-c3e4-42d5-a005-fb8cbd6cedfe?source=editor&panel=share)
 
+## 🌐 Live Demo
+👉 https://smart-waste-image-classifier-j3xz.onrender.com
 
 
 
