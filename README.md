@@ -32,12 +32,15 @@ pip install -r requirements.txt
 streamlit run app.py
 
  ## 📁 Project Structure
+
+```
 waste_classifier/
 ├── app.py
 ├── model_custom_best.h5
 ├── model_mobilenet.h5
 ├── requirements.txt
-└── README.md
+├── README.md
+```
 
 ## 🧠 What I Learned
 - How CNN layers work (Conv2D, MaxPooling, Dropout)
@@ -60,6 +63,7 @@ waste_classifier/
 
 ## 🎥 Demo Video
 👉 [Watch the demo](https://www.veed.io/view/c514bfa6-c3e4-42d5-a005-fb8cbd6cedfe?source=editor&panel=share)
+
 
 
 
