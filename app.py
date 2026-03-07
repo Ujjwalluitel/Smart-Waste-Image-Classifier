@@ -15,7 +15,7 @@ def download_model(url, output_path):
                 f.write(chunk)
     st.write(f"✅ {output_path} ready!")
 
-# Your Hugging Face username here
+# Hugging Face
 HF_USER = "Yogesh123455"
 BASE_URL = f"https://huggingface.co/{HF_USER}/waste-classifier-models/resolve/main"
 
@@ -38,11 +38,11 @@ st.write("Upload a waste image and compare both models!")
 class_names = ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
 emojis      = ['📦', '🍾', '🥫', '📄', '🧴', '🗑️']
 
-# Load both models
+# Load both models — compile=False fixes the version mismatch error
 @st.cache_resource
 def load_models():
-    custom    = tf.keras.models.load_model('model_custom_best.h5')
-    mobilenet = tf.keras.models.load_model('model_mobilenet.h5')
+    custom    = tf.keras.models.load_model('model_custom_best.h5',  compile=False)
+    mobilenet = tf.keras.models.load_model('model_mobilenet.h5', compile=False)
     return custom, mobilenet
 
 if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
