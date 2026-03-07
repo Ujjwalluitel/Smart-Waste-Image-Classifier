@@ -41,8 +41,9 @@ emojis      = ['📦', '🍾', '🥫', '📄', '🧴', '🗑️']
 # Load both models — compile=False fixes the version mismatch error
 @st.cache_resource
 def load_models():
-    custom    = tf.keras.models.load_model('model_custom_best.h5',  compile=False)
-    mobilenet = tf.keras.models.load_model('model_mobilenet.h5', compile=False)
+    import tf_keras
+    custom    = tf_keras.models.load_model('model_custom_best.h5',  compile=False)
+    mobilenet = tf_keras.models.load_model('model_mobilenet.h5', compile=False)
     return custom, mobilenet
 
 if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
