@@ -1,144 +1,191 @@
 import os
 import requests
 import streamlit as st
-
-# MUST be first streamlit command
-st.set_page_config(page_title="Smart Waste Classifier", page_icon="♻️")
-
-# Download model function
-def download_model(url, output_path):
-    st.write(f"⏳ Downloading {output_path}...")
-    # Add header to force LFS download from Hugging Face
-    headers = {"Accept": "application/octet-stream"}
-    response = requests.get(url, stream=True, headers=headers)
-    with open(output_path, 'wb') as f:
-        for chunk in response.iter_content(chunk_size=32768):
-            if chunk:
-                f.write(chunk)
-    # Check file size — if too small it means wrong file downloaded
-    size = os.path.getsize(output_path)
-    st.write(f"✅ {output_path} ready! Size: {size / 1024 / 1024:.1f} MB")
-
-# Hugging Face
-HF_USER = "Yogesh123455"
-BASE_URL = f"https://huggingface.co/{HF_USER}/waste-classifier-models/resolve/main"
-
-# Download if not present
-if not os.path.exists('model_custom_best.h5'):
-    download_model(f"{BASE_URL}/model_custom_best.h5", 'model_custom_best.h5')
-
-if not os.path.exists('model_mobilenet.h5'):
-    download_model(f"{BASE_URL}/model_mobilenet.h5", 'model_mobilenet.h5')
-
 import tensorflow as tf
 import numpy as np
 from PIL import Image
 
-# Title
+st.set_page_config(
+    page_title="Smart Waste Classifier",
+    page_icon="♻️",
+    layout="wide"
+)
+
+HF_USER = "Yogesh123455"
+BASE_URL = f"https://huggingface.co/{HF_USER}/waste-classifier-models/resolve/main"
+MODELS = {
+    "Custom CNN": "model_custom_best.h5",
+    "MobileNetV2": "model_mobilenet.h5",
+}
+
+class_names = ["cardboard", "glass", "metal", "paper", "plastic", "trash"]
+emojis = ["📦", "🍾", "🥫", "📄", "🧴", "🗑️"]
+
 st.title("♻️ Smart Waste Image Classifier")
-st.write("Upload a waste image and compare both models!")
+st.markdown(
+    "Upload a photo of waste and compare predictions from a custom CNN and MobileNetV2."
+)
 
-# Class names
-class_names = ['cardboard', 'glass', 'metal', 'paper', 'plastic', 'trash']
-emojis      = ['📦', '🍾', '🥫', '📄', '🧴', '🗑️']
+with st.sidebar:
+    st.header("How it works")
+    st.write(
+        "1. Upload an image of waste.\n"
+        "2. The app runs both models.\n"
+        "3. Compare predictions, confidence scores, and agreement."
+    )
+    st.write("---")
+    st.subheader("Waste categories")
+    for emoji, label in zip(emojis, class_names):
+        st.write(f"{emoji} {label.capitalize()}")
+    st.write("---")
+    st.write("Model files are downloaded automatically if missing.")
+    st.write("If the app stalls, refresh the page after the download finishes.")
 
-# Load both models
+
+def download_model(url, output_path):
+    st.info(f"Downloading model: {os.path.basename(output_path)}")
+    headers = {"Accept": "application/octet-stream"}
+    response = requests.get(url, stream=True, headers=headers, timeout=30)
+    response.raise_for_status()
+    with open(output_path, "wb") as f:
+        for chunk in response.iter_content(chunk_size=32768):
+            if chunk:
+                f.write(chunk)
+    size_mb = os.path.getsize(output_path) / 1024 / 1024
+    st.success(f"Downloaded {os.path.basename(output_path)} ({size_mb:.1f} MB)")
+
+
+def ensure_model_files():
+    for filename in MODELS.values():
+        if not os.path.exists(filename):
+            download_model(f"{BASE_URL}/{filename}", filename)
+
+
 @st.cache_resource
 def load_models():
     import h5py
 
     def fix_batch_shape(filepath):
-        # Check file is valid h5 first
         size = os.path.getsize(filepath)
-        if size < 1000000:  # less than 1MB means wrong file
-            st.error(f"{filepath} is too small ({size} bytes) — download failed!")
+        if size < 1_000_000:
+            st.error(
+                f"{filepath} appears too small ({size} bytes). The download may have failed."
+            )
             return False
-        
+
         try:
-            with h5py.File(filepath, 'r+') as f:
-                model_config = f.attrs.get('model_config')
+            with h5py.File(filepath, "r+") as f:
+                model_config = f.attrs.get("model_config")
                 if model_config is None:
                     return True
                 if isinstance(model_config, bytes):
-                    model_config = model_config.decode('utf-8')
+                    model_config = model_config.decode("utf-8")
                 model_config = model_config.replace(
                     '"batch_shape"', '"batch_input_shape"'
                 )
-                f.attrs['model_config'] = model_config.encode('utf-8')
+                f.attrs["model_config"] = model_config.encode("utf-8")
             return True
-        except Exception as e:
-            st.error(f"Could not fix {filepath}: {e}")
+        except Exception as error:
+            st.error(f"Could not fix {filepath}: {error}")
             return False
 
-    # Fix both files
-    ok1 = fix_batch_shape('model_custom_best.h5')
-    ok2 = fix_batch_shape('model_mobilenet.h5')
+    for filepath in MODELS.values():
+        if not fix_batch_shape(filepath):
+            st.stop()
 
-    if not ok1 or not ok2:
-        st.stop()
+    custom_model = tf.keras.models.load_model("model_custom_best.h5", compile=False)
+    mobilenet_model = tf.keras.models.load_model("model_mobilenet.h5", compile=False)
+    return custom_model, mobilenet_model
 
-    custom    = tf.keras.models.load_model('model_custom_best.h5', compile=False)
-    mobilenet = tf.keras.models.load_model('model_mobilenet.h5',   compile=False)
-    return custom, mobilenet
 
-if os.path.exists('model_custom_best.h5') and os.path.exists('model_mobilenet.h5'):
-    custom_model, mobilenet_model = load_models()
-    st.success("Both models loaded!")
-else:
-    st.error("Models not found! Please refresh.")
-    st.stop()
+def normalize_prediction(raw_scores):
+    raw_scores = np.asarray(raw_scores).astype(np.float32)
+    if raw_scores.ndim == 2 and raw_scores.shape[0] == 1:
+        raw_scores = raw_scores[0]
+    if np.all(raw_scores >= 0) and abs(np.sum(raw_scores) - 1.0) < 1e-3:
+        return raw_scores
+    return tf.nn.softmax(raw_scores).numpy()
 
-# Upload image
-st.write("---")
+
+def format_prediction(name, emoji, probs):
+    top_index = int(np.argmax(probs))
+    top_label = class_names[top_index]
+    top_confidence = float(probs[top_index] * 100)
+    return {
+        "model": name,
+        "emoji": emoji,
+        "label": top_label,
+        "confidence": top_confidence,
+        "scores": probs,
+    }
+
+
+def render_probabilities(probs):
+    for index, label in enumerate(class_names):
+        st.write(f"{emojis[index]} **{label.capitalize()}** — {probs[index] * 100:.1f}%")
+        st.progress(float(probs[index]))
+
+
+ensure_model_files()
+custom_model, mobilenet_model = load_models()
+
 uploaded_file = st.file_uploader("Upload a waste image", type=["jpg", "jpeg", "png"])
 
-if uploaded_file is not None:
+if uploaded_file is None:
+    st.info("Upload an image to see model predictions.")
+    st.stop()
 
-    img = Image.open(uploaded_file).convert('RGB')
-    st.image(img, caption="Uploaded Image", width=300)
+image = Image.open(uploaded_file).convert("RGB")
+st.image(image, caption="Uploaded image", width=360)
 
-    img_resized = img.resize((224, 224))
-    img_array   = np.array(img_resized) / 255.0
-    img_array   = np.expand_dims(img_array, axis=0)
+image_resized = image.resize((224, 224))
+image_array = np.array(image_resized, dtype=np.float32) / 255.0
+image_array = np.expand_dims(image_array, axis=0)
 
-    st.write("---")
-    col1, col2 = st.columns(2)
+raw_custom = custom_model.predict(image_array, verbose=0)
+raw_mobile = mobilenet_model.predict(image_array, verbose=0)
+probs_custom = normalize_prediction(raw_custom)
+probs_mobile = normalize_prediction(raw_mobile)
 
-    with col1:
-        st.subheader("🧠 Custom CNN")
-        pred_custom  = custom_model.predict(img_array)
-        top_custom   = np.argmax(pred_custom)
-        label_custom = class_names[top_custom]
-        emoji_custom = emojis[top_custom]
-        conf_custom  = pred_custom[0][top_custom] * 100
+custom_result = format_prediction("Custom CNN", "🧠", probs_custom)
+mobile_result = format_prediction("MobileNetV2", "🚀", probs_mobile)
 
-        st.success(f"{emoji_custom} **{label_custom.upper()}**")
-        st.metric("Confidence", f"{conf_custom:.1f}%")
+left_col, right_col = st.columns(2)
+with left_col:
+    st.subheader("Custom CNN")
+    st.success(f"{custom_result['emoji']} {custom_result['label'].upper()}")
+    st.metric("Confidence", f"{custom_result['confidence']:.1f}%")
+    st.write("**Probability distribution**")
+    render_probabilities(custom_result["scores"])
 
-        st.write("All probabilities:")
-        for i in range(len(class_names)):
-            st.write(f"{emojis[i]} {class_names[i]}")
-            st.progress(float(pred_custom[0][i]))
+with right_col:
+    st.subheader("MobileNetV2")
+    st.success(f"{mobile_result['emoji']} {mobile_result['label'].upper()}")
+    st.metric("Confidence", f"{mobile_result['confidence']:.1f}%")
+    st.write("**Probability distribution**")
+    render_probabilities(mobile_result["scores"])
 
-    with col2:
-        st.subheader("🚀 MobileNetV2")
-        pred_mobile  = mobilenet_model.predict(img_array)
-        top_mobile   = np.argmax(pred_mobile)
-        label_mobile = class_names[top_mobile]
-        emoji_mobile = emojis[top_mobile]
-        conf_mobile  = pred_mobile[0][top_mobile] * 100
+st.write("---")
+st.subheader("🏆 Model comparison")
 
-        st.success(f"{emoji_mobile} **{label_mobile.upper()}**")
-        st.metric("Confidence", f"{conf_mobile:.1f}%")
+if custom_result["label"] == mobile_result["label"]:
+    average_confidence = (
+        custom_result["confidence"] + mobile_result["confidence"]
+    ) / 2.0
+    st.success(
+        f"Both models agree on **{custom_result['label'].upper()}** with an average confidence of {average_confidence:.1f}%.")
+else:
+    st.warning(
+        f"Models disagree: Custom CNN predicts **{custom_result['label'].upper()}** "
+        f"({custom_result['confidence']:.1f}%), while MobileNetV2 predicts "
+        f"**{mobile_result['label'].upper()}** ({mobile_result['confidence']:.1f}%)."
+    )
 
-        st.write("All probabilities:")
-        for i in range(len(class_names)):
-            st.write(f"{emojis[i]} {class_names[i]}")
-            st.progress(float(pred_mobile[0][i]))
-
-    st.write("---")
-    st.subheader("🏆 Verdict:")
-    if conf_mobile > conf_custom:
-        st.info(f"MobileNetV2 is more confident ({conf_mobile:.1f}% vs {conf_custom:.1f}%)")
-    else:
-        st.info(f"Custom CNN is more confident this time ({conf_custom:.1f}% vs {conf_mobile:.1f}%)")
+if mobile_result["confidence"] > custom_result["confidence"]:
+    st.info(
+        f"MobileNetV2 is more confident on this image by {mobile_result['confidence'] - custom_result['confidence']:.1f} percentage points."
+    )
+else:
+    st.info(
+        f"Custom CNN is more confident on this image by {custom_result['confidence'] - mobile_result['confidence']:.1f} percentage points."
+    )
